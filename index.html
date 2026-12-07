@@ -65,4 +65,26 @@ footer{background:#063f1c;color:white;padding:28px 20px;text-align:center}footer
 document.getElementById('year').textContent=new Date().getFullYear();
 document.getElementById('memberForm').addEventListener('submit',function(e){e.preventDefault();const d=new FormData(this);const item={name:d.get('name'),phone:d.get('phone'),area:d.get('area'),interest:d.get('interest'),message:d.get('message'),submitted:new Date().toLocaleString('bn-BD')};let all=JSON.parse(localStorage.getItem('ppyg_demo_members')||'[]');all.push(item);localStorage.setItem('ppyg_demo_members',JSON.stringify(all));document.getElementById('formMsg').textContent='ধন্যবাদ '+item.name+'! ডেমো আবেদনটি এই ডিভাইসে সংরক্ষিত হয়েছে।';this.reset();});
 </script>
-</body></html>
+</body><!-- Admin Panel -->
+<section id="admin-panel" style="padding:25px;background:#e8f5e9;text-align:center;">
+  <h2>পুলপাড়া ইয়াং জেনারেশন</h2>
+  <h3>অ্যাডমিন প্যানেল</h3>
+
+  <input id="admin-email" type="email" placeholder="ইমেইল লিখুন">
+  <br><br>
+
+  <input id="admin-password" type="password" placeholder="পাসওয়ার্ড লিখুন">
+  <br><br>
+
+  <button onclick="adminLogin()">লগইন করুন</button>
+
+  <p id="admin-message"></p>
+</section>
+
+<script>
+function adminLogin() {
+  document.getElementById("admin-message").innerText =
+    "লগইন সিস্টেম এখনো Supabase-এর সঙ্গে সংযুক্ত করা হয়নি।";
+}
+</script>
+</html>

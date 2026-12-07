@@ -1,0 +1,162 @@
+
+  message.textContent='আপনি অ্যাডমিন নন।';
+  return;
+ }
+ openPanel();
+}
+
+async function openPanel(){
+ document.getElementById('login').classList.add('hidden');
+ document.getElementById('panel').classList.remove('hidden');
+ await loadNotices();
+ await loadCommittee();
+}
+
+async function logout(){
+ await db.auth.signOut();
+ location.reload();
+}
+
+function tab(id){
+ ['notices','committee','members'].forEach(x=>{
+  document.getElementById(x).classList.toggle('hidden',x!==id);
+ });
+ if(id==='members')loadMembers();
+}
+
+async function loadNotices(){
+ const box=document.getElementById('nlist');
+ box.textContent='লোড হচ্ছে...';
+ const {data,error}=await db.from('notices').select('*');
+ if(error){box.textContent=error.message;return;}
+ box.innerHTML='';
+ (data||[]).forEach(n=>{
+ const div=document.createElement('div');
+ div.className='item';
+ div.innerHTML=`<h3>${safe(n.title)}</h3>
+ <p>${safe(n.description)}</p>
+ <button class="edit" onclick="editNotice('${safe(n.id)}')">এডিট</button>
+ <button class="delete" onclick="deleteNotice('${safe(n.id)}')">মুছুন</button>`;
+ box.appendChild(div);
+ });
+}
+
+async function saveNotice(){
+ const title=document.getElementById('ntitle').value.trim();
+ const description=document.getElementById('ndesc').value.trim();
+ if(!title){alert('শিরোনাম লিখুন');return;}
+ let result;
+ if(noticeEdit!==null){
+ result=await db.from('notices').update({title,description}).eq('id',noticeEdit);
+ }else{
+ result=await db.from('notices').insert({title,description});
+ }
+ if(result.error){alert(result.error.message);return;}
+ noticeEdit=null;
+ document.getElementById('ntitle').value='';
+ document.getElementById('ndesc').value='';
+ await loadNotices();
+ alert('নোটিশ সংরক্ষণ হয়েছে');
+}
+
+async function editNotice(id){
+ const {data,error}=await db.from('notices').select('*').eq('id',id).single();
+ if(error){alert(error.message);return;}
+ noticeEdit=id;
+ document.getElementById('ntitle').value=data.title||'';
+ document.getElementById('ndesc').value=data.description||'';
+}
+
+async function deleteNotice(id){
+ if(!confirm('নোটিশ মুছবেন?'))return;
+ const {error}=await db.from('notices').delete().eq('id',id);
+ if(error){alert(error.message);return;}
+ await loadNotices();
+}
+
+async function loadCommittee(){
+ const box=document.getElementById('clist');
+ box.textContent='লোড হচ্ছে...';
+ const {data,error}=await db.from('committee').select('*');
+ if(error){box.textContent=error.message;return;}
+ box.innerHTML='';
+ (data||[]).forEach(c=>{
+ const div=document.createElement('div');
+ div.className='item';
+ div.innerHTML=`<h3>${safe(c.name)}</h3>
+ <p>পদবী: ${safe(c.position)}</p>
+ <p>মোবাইল: ${safe(c.phone)}</p>
+ <button class="edit" onclick="editCommittee('${safe(c.id)}')">এডিট</button>
+ <button class="delete" onclick="deleteCommittee('${safe(c.id)}')">মুছুন</button>`;
+ box.appendChild(div);
+ });
+}
+
+async function saveCommittee(){
+ const name=document.getElementById('cname').value.trim();
+ const position=document.getElementById('cposition').value.trim();
+ const phone=document.getElementById('cphone').value.trim();
+ if(!name||!position){alert('নাম ও পদবী লিখুন');return;}
+ const values={name,position,phone};
+ let result;
+ if(committeeEdit!==null){
+ result=await db.from('committee').update(values).eq('id',committeeEdit);
+ }else{
+ result=await db.from('committee').insert(values);
+ }
+ if(result.error){alert(result.error.message);return;}
+ committeeEdit=null;
+ ['cname','cposition','cphone'].forEach(id=>document.getElementById(id).value='');
+ await loadCommittee();
+ alert('কমিটির তথ্য সংরক্ষণ হয়েছে');
+}
+
+async function editCommittee(id){
+ const {data,error}=await db.from('committee').select('*').eq('id',id).single();
+ if(error){alert(error.message);return;}
+ committeeEdit=id;
+ document.getElementById('cname').value=data.name||'';
+ document.getElementById('cposition').value=data.position||'';
+ document.getElementById('cphone').value=data.phone||'';
+}
+
+async function deleteCommittee(id){
+ if(!confirm('কমিটি থেকে মুছবেন?'))return;
+ const {error}=await db.from('committee').delete().eq('id',id);
+ if(error){alert(error.message);return;}
+ await loadCommittee();
+}
+
+async function loadMembers(){
+ const box=document.getElementById('mlist');
+ box.textContent='লোড হচ্ছে...';
+ const {data,error}=await db.from('members').select('*').limit(100);
+ if(error){box.textContent=error.message;return;}
+ box.innerHTML='';
+ (data||[]).forEach(m=>{
+ const div=document.createElement('div');
+ div.className='item';
+ div.innerHTML=Object.entries(m)
+ .filter(([key])=>key!=='id')
+ .map(([key,value])=>`<p><b>${safe(key)}:</b> ${safe(value)}</p>`)
+ .join('');
+ box.appendChild(div);
+ });
+ if(!data||!data.length)box.textContent='কোনো সদস্য পাওয়া যায়নি।';
+}
+
+async function checkSession(){
+ const {data}=await db.auth.getSession();
+ if(data.session){
+  if(data.session.user.id===ADMIN_UID){
+   await openPanel();
+  }else{
+   await db.auth.signOut();
+  }
+ }
+}
+
+checkSession();
+</script>
+</body>
+</html>

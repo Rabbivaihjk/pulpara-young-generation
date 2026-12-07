@@ -1,0 +1,343 @@
+
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>অ্যাডমিন প্যানেল | পুলপাড়া ইয়াং জেনারেশন</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f2;font-family:Arial,sans-serif;color:#183b28}
+header{background:#087b43;color:white;padding:22px;text-align:center}
+main{max-width:850px;margin:25px auto;padding:15px}
+.card{background:white;padding:20px;border-radius:12px;margin-bottom:18px;box-shadow:0 2px 9px #0001}
+h2{margin-top:0}
+input,textarea{width:100%;padding:12px;margin:8px 0;border:1px solid #ccc;border-radius:7px;font-size:16px}
+button{background:#087b43;color:white;border:0;border-radius:7px;padding:11px 16px;margin:4px;cursor:pointer}
+button.delete{background:#c62828}
+button.edit{background:#2465a5}
+nav{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:15px}
+nav button{flex:1}
+.item{border:1px solid #ddd;border-radius:8px;padding:12px;margin:10px 0;overflow-wrap:anywhere}
+.small{color:#68776d;font-size:13px}
+.hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+<h2>পুলপাড়া ইয়াং জেনারেশন</h2>
+<p>অ্যাডমিন কন্ট্রোল প্যানেল</p>
+</header>
+
+<main>
+<section id="login" class="card">
+<h2>অ্যাডমিন লগইন</h2>
+<input id="email" type="email" placeholder="আপনার ইমেইল">
+<input id="password" type="password" placeholder="পাসওয়ার্ড">
+<button onclick="loginAdmin()">লগইন করুন</button>
+<p id="loginMsg"></p>
+</section>
+
+<section id="dashboard" class="hidden">
+<div class="card">
+<h2>স্বাগতম, অ্যাডমিন</h2>
+<button onclick="logoutAdmin()">লগআউট</button>
+</div>
+
+<nav>
+<button onclick="showTab('notices')">নোটিশ</button>
+<button onclick="showTab('committee')">কমিটি</button>
+<button onclick="showTab('members')">সদস্য</button>
+</nav>
+
+<div id="notices" class="card">
+<h2>নোটিশ পরিচালনা</h2>
+<input id="noticeTitle" placeholder="নোটিশের শিরোনাম">
+<textarea id="noticeDescription" placeholder="নোটিশের বিস্তারিত"></textarea>
+<button onclick="saveNotice()">নোটিশ প্রকাশ করুন</button>
+<div id="noticeList"></div>
+</div>
+
+<div id="committee" class="card hidden">
+<h2>কমিটি পরিচালনা</h2>
+<input id="committeeName" placeholder="সদস্যের নাম">
+<input id="committeePosition" placeholder="পদবী">
+<input id="committeePhone" placeholder="মোবাইল নম্বর">
+<button onclick="saveCommittee()">কমিটিতে যুক্ত করুন</button>
+<div id="committeeList"></div>
+</div>
+
+<div id="members" class="card hidden">
+<h2>সদস্য তালিকা</h2>
+<p class="small">ডেটাবেসে থাকা সদস্যদের তথ্য এখানে দেখানো হবে।</p>
+<button onclick="loadMembers()">সদস্য তালিকা রিফ্রেশ</button>
+<div id="memberList"></div>
+</div>
+</section>
+</main>
+
+<script>
+const SUPABASE_URL =
+'https://dzopulaovveqypdiqxhb.supabase.co';
+
+const SUPABASE_KEY =
+'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR6b3B1bGFvdnZlcXlwZGlxeGhiIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY2Mjc1NzQsImV4cCI6MjExMjIwMzU3NH0.3YMNN1QjbYcMAK1Iuy8bzd1LRRvcIiYxD-wq0A6eBco';
+
+const ADMIN_UID = 'bcad3891-7c9b-4eca-a2e8-029c454bc7de';
+
+const db = window.supabase.createClient(
+SUPABASE_URL, SUPABASE_KEY
+);
+
+let editingNotice = null;
+let editingCommittee = null;
+
+async function loginAdmin(){
+ const email = document.getElementById('email').value.trim();
+ const password = document.getElementById('password').value;
+ const msg = document.getElementById('loginMsg');
+
+ msg.textContent = 'লগইন হচ্ছে...';
+
+ const {data,error} = await db.auth.signInWithPassword({
+  email,password
+ });
+
+ if(error){
+  msg.textContent = 'লগইন ব্যর্থ: '+error.message;
+  return;
+ }
+
+ if(data.user.id !== ADMIN_UID){
+  await db.auth.signOut();
+  msg.textContent = 'আপনার অ্যাকাউন্ট অ্যাডমিন হিসেবে অনুমোদিত নয়।';
+  return;
+ }
+
+ openDashboard();
+}
+
+async function openDashboard(){
+ document.getElementById('login').classList.add('hidden');
+ document.getElementById('dashboard').classList.remove('hidden');
+ await loadNotices();
+ await loadCommittee();
+}
+
+async function logoutAdmin(){
+ await db.auth.signOut();
+ location.reload();
+}
+
+function showTab(tab){
+ ['notices','committee','members'].forEach(id=>{
+  document.getElementById(id).classList.toggle(
+   'hidden',id!==tab
+  );
+ });
+ if(tab==='members') loadMembers();
+}
+
+function esc(value){
+ return String(value ?? '').replace(/[&<>"']/g,c=>({
+  '&':'&amp;','<':'&lt;','>':'&gt;',
+  '"':'&quot;',"'":'&#39;'
+ }[c]));
+}
+
+async function loadNotices(){
+ const box=document.getElementById('noticeList');
+ box.textContent='লোড হচ্ছে...';
+
+ const {data,error}=await db.from('notices')
+  .select('*').order('created_at',{ascending:false});
+
+ if(error){
+  box.textContent='সমস্যা: '+error.message;
+  return;
+ }
+
+ box.innerHTML='';
+ (data||[]).forEach(n=>{
+  const div=document.createElement('div');
+  div.className='item';
+  div.innerHTML=`
+   <h3>${esc(n.title)}</h3>
+   <p>${esc(n.description)}</p>
+   <button class="edit" onclick="editNotice(${n.id})">এডিট</button>
+   <button class="delete" onclick="deleteNotice(${n.id})">মুছুন</button>
+  `;
+  box.appendChild(div);
+ });
+}
+
+async function saveNotice(){
+ const title=document.getElementById('noticeTitle').value.trim();
+ const description=document.getElementById('noticeDescription').value.trim();
+
+ if(!title){
+  alert('নোটিশের শিরোনাম লিখুন');
+  return;
+ }
+
+ let result;
+
+ if(editingNotice!==null){
+  result=await db.from('notices')
+   .update({title,description}).eq('id',editingNotice);
+ }else{
+  result=await db.from('notices')
+   .insert({title,description});
+ }
+
+ if(result.error){
+  alert(result.error.message);
+  return;
+ }
+
+ editingNotice=null;
+ document.getElementById('noticeTitle').value='';
+ document.getElementById('noticeDescription').value='';
+ await loadNotices();
+ alert('সফলভাবে সংরক্ষণ হয়েছে');
+}
+
+async function editNotice(id){
+ const {data,error}=await db.from('notices')
+  .select('*').eq('id',id).single();
+
+ if(error){alert(error.message);return;}
+
+ editingNotice=id;
+ document.getElementById('noticeTitle').value=data.title;
+ document.getElementById('noticeDescription').value=data.description||'';
+ window.scrollTo(0,0);
+}
+
+async function deleteNotice(id){
+ if(!confirm('নোটিশটি মুছে ফেলবেন?'))return;
+ const {error}=await db.from('notices').delete().eq('id',id);
+ if(error){alert(error.message);return;}
+ await loadNotices();
+}
+
+async function loadCommittee(){
+ const box=document.getElementById('committeeList');
+ box.textContent='লোড হচ্ছে...';
+
+ const {data,error}=await db.from('committee')
+  .select('*').order('created_at',{ascending:false});
+
+ if(error){box.textContent=error.message;return;}
+
+ box.innerHTML='';
+ (data||[]).forEach(c=>{
+  const div=document.createElement('div');
+  div.className='item';
+  div.innerHTML=`
+   <h3>${esc(c.name)}</h3>
+   <p>পদবী: ${esc(c.position)}</p>
+   <p>মোবাইল: ${esc(c.phone)}</p>
+   <button class="edit" onclick="editCommittee(${c.id})">এডিট</button>
+   <button class="delete" onclick="deleteCommittee(${c.id})">মুছুন</button>
+  `;
+  box.appendChild(div);
+ });
+}
+
+async function saveCommittee(){
+ const name=document.getElementById('committeeName').value.trim();
+ const position=document.getElementById('committeePosition').value.trim();
+ const phone=document.getElementById('committeePhone').value.trim();
+
+ if(!name||!position){
+  alert('নাম ও পদবী লিখুন');
+  return;
+ }
+
+ let result;
+
+ if(editingCommittee!==null){
+  result=await db.from('committee')
+   .update({name,position,phone}).eq('id',editingCommittee);
+ }else{
+  result=await db.from('committee')
+   .insert({name,position,phone});
+ }
+
+ if(result.error){alert(result.error.message);return;}
+
+ editingCommittee=null;
+ document.getElementById('committeeName').value='';
+ document.getElementById('committeePosition').value='';
+ document.getElementById('committeePhone').value='';
+ await loadCommittee();
+ alert('সফলভাবে সংরক্ষণ হয়েছে');
+}
+
+async function editCommittee(id){
+ const {data,error}=await db.from('committee')
+  .select('*').eq('id',id).single();
+
+ if(error){alert(error.message);return;}
+
+ editingCommittee=id;
+ document.getElementById('committeeName').value=data.name;
+ document.getElementById('committeePosition').value=data.position;
+ document.getElementById('committeePhone').value=data.phone||'';
+ window.scrollTo(0,0);
+}
+
+async function deleteCommittee(id){
+ if(!confirm('এই সদস্যকে কমিটি থেকে মুছে ফেলবেন?'))return;
+ const {error}=await db.from('committee').delete().eq('id',id);
+ if(error){alert(error.message);return;}
+ await loadCommittee();
+}
+
+async function loadMembers(){
+ const box=document.getElementById('memberList');
+ box.textContent='লোড হচ্ছে...';
+
+ const {data,error}=await db.from('members')
+  .select('*').limit(100);
+
+ if(error){
+  box.textContent='সদস্য তালিকা লোড হয়নি: '+error.message;
+  return;
+ }
+
+ box.innerHTML='';
+ (data||[]).forEach(member=>{
+  const div=document.createElement('div');
+  div.className='item';
+  const fields=Object.entries(member)
+   .filter(([key])=>key!=='id')
+   .map(([key,value])=>
+    `<p><b>${esc(key)}:</b> ${esc(value)}</p>`
+   ).join('');
+  div.innerHTML=fields;
+  box.appendChild(div);
+ });
+ if(!data || data.length===0){
+  box.textContent='কোনো সদস্য পাওয়া যায়নি।';
+ }
+}
+
+async function checkSession(){
+ const {data}=await db.auth.getSession();
+ if(data.session){
+  const user=data.session.user;
+  if(user.id===ADMIN_UID){
+   openDashboard();
+  }else{
+   await db.auth.signOut();
+  }
+ }
+}
+
+checkSession();
+</script>
+</body>
+</html>
